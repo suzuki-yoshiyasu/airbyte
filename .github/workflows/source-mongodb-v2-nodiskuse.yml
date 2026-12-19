@@ -30,7 +30,11 @@ jobs:
           java-version: "21"
 
       - name: Run the unit tests and build the connector
-        run: ./gradlew "${PROJECT}:test" "${PROJECT}:distTar"
+        run: |
+          # The Testcontainers version that upstream pins asks for Docker API 1.32.
+          # The Docker on the runner serves 1.44 or later.
+          echo "api.version=1.44" > ~/.docker-java.properties
+          ./gradlew --no-scan "${PROJECT}:test" "${PROJECT}:distTar"
 
       - name: Build the image
         run: |
