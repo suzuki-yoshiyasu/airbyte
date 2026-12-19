@@ -103,7 +103,8 @@ class MongoDbSourceMetadataQuerier(
      * privilege list what they can read (`authorizedCollections`) when the filter is on `name`
      * alone: the names come from that relaxed form, and the views and time-series collections to
      * drop from a filtered form that needs the privilege — a user who lacks it has no views to read
-     * through this connector anyway.
+     * through this connector anyway. Amazon DocumentDB rejects a filter on `type`; there too, every
+     * name is kept.
      */
     fun authorizedCollections(databaseName: String): Set<String> {
         val names: Set<String> = listCollectionNames(databaseName, filter = null)
@@ -115,10 +116,15 @@ class MongoDbSourceMetadataQuerier(
                     filter = Document("type", Document("\$ne", COLLECTION_TYPE)),
                 )
             } catch (e: MongoCommandException) {
-                if (e.errorCode != UNAUTHORIZED_ERROR_CODE) throw e
+                val reason: String =
+                    when {
+                        e.errorCode == UNAUTHORIZED_ERROR_CODE -> "No listCollections privilege on"
+                        e.isUnsupportedField() ->
+                            "The server rejects a listCollections filter on type in"
+                        else -> throw e
+                    }
                 log.info {
-                    "No listCollections privilege on $databaseName: views cannot be told apart " +
-                        "from collections there."
+                    "$reason $databaseName: views cannot be told apart from collections there."
                 }
                 emptySet()
             }
@@ -320,12 +326,20 @@ class MongoDbSourceMetadataQuerier(
         /** Collection name prefixes which are never exposed as streams. */
         const val COLLECTION_TYPE = "collection"
         private const val UNAUTHORIZED_ERROR_CODE = 13
+        private const val UNSUPPORTED_ERROR_CODE = 303
         val IGNORED_COLLECTION_PREFIXES: Set<String> = setOf("system.", "replset.", "oplog.")
 
         fun isSupportedCollection(collectionName: String): Boolean =
             IGNORED_COLLECTION_PREFIXES.none {
                 collectionName.startsWith(it)
             }
+
+        /**
+         * Amazon DocumentDB's answer to a command field it does not implement. MongoDB gives the
+         * code another meaning, hence the message.
+         */
+        private fun MongoCommandException.isUnsupportedField(): Boolean =
+            errorCode == UNSUPPORTED_ERROR_CODE && errorMessage.contains("not supported")
     }
 }
 
