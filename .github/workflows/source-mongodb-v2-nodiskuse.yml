@@ -1,0 +1,70 @@
+name: source-mongodb-v2-nodiskuse
+
+# Builds the modified source-mongodb-v2 connector of this branch.
+# A tag such as 2.0.7-nodiskuse.1 also publishes the image to GHCR.
+# Upstream's workflows are removed on this branch, so this is the only one that runs.
+on:
+  push:
+    branches: ["suzuki-yoshiyasu/source-mongodb-v2-nodiskuse*"]
+    tags: ["*-nodiskuse.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PROJECT: ":airbyte-integrations:connectors:source-mongodb-v2"
+      NODISKUSE: airbyte-integrations/connectors/source-mongodb-v2/nodiskuse
+      IMAGE: ghcr.io/${{ github.repository_owner }}/source-mongodb-v2-nodiskuse
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "21"
+
+      - name: Run the unit tests and build the connector
+        run: ./gradlew "${PROJECT}:test" "${PROJECT}:distTar"
+
+      - name: Build the image
+        run: |
+          "${NODISKUSE}/build-image.sh" --load --tag nodiskuse:test
+
+      - name: Test the image
+        run: |
+          "${NODISKUSE}/wire-test.sh" nodiskuse:test
+
+      - name: Check the tag name
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(docker image inspect --format '{{ index .Config.Labels "io.airbyte.version" }}' nodiskuse:test)
+          case "${GITHUB_REF_NAME}" in
+            "${version}-nodiskuse."*) ;;
+            *)
+              echo "The tag must look like ${version}-nodiskuse.<n>, got ${GITHUB_REF_NAME}" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Push to GHCR
+        if: github.ref_type == 'tag'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "${GITHUB_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          # The Dockerfile runs commands in the image, so the arm64 build needs emulation.
+          docker run --privileged --rm tonistiigi/binfmt --install arm64
+          docker buildx create --use
+          "${NODISKUSE}/build-image.sh" --platform linux/amd64,linux/arm64 --tag "${IMAGE}:${GITHUB_REF_NAME}" --push
+
+      - name: Test the pushed image
+        if: github.ref_type == 'tag'
+        run: |
+          docker pull "${IMAGE}:${GITHUB_REF_NAME}"
+          "${NODISKUSE}/wire-test.sh" "${IMAGE}:${GITHUB_REF_NAME}"
