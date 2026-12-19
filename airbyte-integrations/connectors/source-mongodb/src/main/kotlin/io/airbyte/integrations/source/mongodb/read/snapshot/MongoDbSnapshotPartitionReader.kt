@@ -98,10 +98,11 @@ class MongoDbSnapshotPartitionReader(
     }
 
     /**
-     * Ordered `_id` scan after [startId] (the sort on `_id` may spill to disk), in batches bounded
-     * by the 16MB message size only; one query runs until the collection is exhausted or the round
-     * is cut short. Under `schema_enforced` only the fields a record is built from are projected
-     * (extra fields would be dropped anyway); schemaless needs the whole document.
+     * Ordered `_id` scan after [startId], in batches bounded by the 16MB message size only; one
+     * query runs until the collection is exhausted or the round is cut short. The `_id` index
+     * serves the sort, and the query does not set `allowDiskUse`: Amazon DocumentDB rejects that
+     * option on `find`. Under `schema_enforced` only the fields a record is built from are
+     * projected (extra fields would be dropped anyway); schemaless needs the whole document.
      */
     private fun query(startId: Any?): FindIterable<RawBsonDocument> {
         val find: FindIterable<RawBsonDocument> = collection.find()
@@ -112,7 +113,6 @@ class MongoDbSnapshotPartitionReader(
         return find
             .sort(Sorts.ascending(ID_FIELD))
             .batchSize(sharedState.snapshotBatchSize)
-            .allowDiskUse(true)
     }
 
     /**
