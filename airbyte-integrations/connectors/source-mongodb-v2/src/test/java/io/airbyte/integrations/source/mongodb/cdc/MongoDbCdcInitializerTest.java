@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doCallRealMethod;
@@ -235,7 +234,6 @@ class MongoDbCdcInitializerTest {
     when(findIterable.limit(anyInt())).thenReturn(findIterable);
     when(findIterable.sort(any())).thenReturn(findIterable);
     when(findIterable.cursor()).thenReturn(findCursor);
-    when(findIterable.allowDiskUse(anyBoolean())).thenReturn(findIterable);
   }
 
   private void setupMultipleDatabases() {
@@ -279,7 +277,6 @@ class MongoDbCdcInitializerTest {
     when(findIterable1.limit(anyInt())).thenReturn(findIterable1);
     when(findIterable1.sort(any())).thenReturn(findIterable1);
     when(findIterable1.cursor()).thenReturn(findCursor);
-    when(findIterable1.allowDiskUse(anyBoolean())).thenReturn(findIterable1);
 
     // FindIterable setup for second database
     when(findIterable2.filter(any())).thenReturn(findIterable2);
@@ -287,7 +284,6 @@ class MongoDbCdcInitializerTest {
     when(findIterable2.limit(anyInt())).thenReturn(findIterable2);
     when(findIterable2.sort(any())).thenReturn(findIterable2);
     when(findIterable2.cursor()).thenReturn(findCursor);
-    when(findIterable2.allowDiskUse(anyBoolean())).thenReturn(findIterable2);
   }
 
   @Test

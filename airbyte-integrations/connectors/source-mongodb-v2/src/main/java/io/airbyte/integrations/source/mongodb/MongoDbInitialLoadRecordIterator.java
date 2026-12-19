@@ -138,13 +138,11 @@ public class MongoDbInitialLoadRecordIterator extends AbstractIterator<Document>
         .projection(fields)
         .limit(chunkSize)
         .sort(Sorts.ascending(MongoConstants.ID_FIELD))
-        .allowDiskUse(true)
         .cursor()
         : collection.find()
             .filter(filter)
             .limit(chunkSize)
             .sort(Sorts.ascending(MongoConstants.ID_FIELD))
-            .allowDiskUse(true)
             .cursor();
   }
 
