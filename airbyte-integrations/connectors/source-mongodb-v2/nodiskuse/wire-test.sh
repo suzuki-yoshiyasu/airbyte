@@ -8,8 +8,8 @@
 # reads the profiler:
 #   - upstream: every find carries allowDiskUse (shows that the test can see it)
 #   - patched:  no find carries allowDiskUse, and all documents are still read
-# It also checks that the patched image holds the notice of modification and
-# the same jar files as the upstream image.
+# It also checks that the patched image holds the notice of modification, and
+# that its files have the same names, modes and owners as in the upstream image.
 #
 # Set CONTAINER_ENGINE=podman to run with Podman. Needs python3 on the host.
 set -euo pipefail
@@ -120,12 +120,16 @@ for file in NOTICE.md LICENSE; do
 done
 echo "the image holds the notice of modification and the license"
 
-jars() {
-  "${ENGINE}" run --rm --entrypoint ls "$1" /airbyte/lib
+# Mode, owner and name of every file of the application, without the notice directory.
+layout() {
+  "${ENGINE}" run --rm --entrypoint sh "$1" -c \
+    "cd /airbyte && stat -c '%A %U:%G %n' * bin/* lib/* | grep -v ' nodiskuse\$'"
 }
-[ "$(jars "${PATCHED}")" = "$(jars "${UPSTREAM}")" ] ||
-  fail "the image does not hold the same jar files as ${UPSTREAM}"
-echo "the image holds the same $(jars "${PATCHED}" | wc -l | tr -d ' ') jar files as ${UPSTREAM}"
+layout "${UPSTREAM}" >"${WORK}/layout-upstream.txt"
+layout "${PATCHED}" >"${WORK}/layout-patched.txt"
+diff "${WORK}/layout-upstream.txt" "${WORK}/layout-patched.txt" ||
+  fail "the files of the image differ from ${UPSTREAM} (lines with < are upstream)"
+echo "the image holds the same $(wc -l <"${WORK}/layout-patched.txt" | tr -d ' ') files as ${UPSTREAM}, with the same modes and owners"
 
 "${ENGINE}" network create "${ID}" >/dev/null
 "${ENGINE}" run -d --name "${ID}" --network "${ID}" --network-alias mongo \

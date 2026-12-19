@@ -84,7 +84,7 @@ PASS
 ```
 
 The upstream run shows that the test can see the option. The patched runs show that the option is gone and that every document is still read.
-The test also checks that the image holds the same jar files as the upstream image.
+The test also checks that the files of the image have the same names, modes and owners as in the upstream image.
 
 ## Publish
 
