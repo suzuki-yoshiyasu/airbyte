@@ -8,7 +8,8 @@
 # reads the profiler:
 #   - upstream: every find carries allowDiskUse (shows that the test can see it)
 #   - patched:  no find carries allowDiskUse, and all documents are still read
-# It also checks that the patched image holds the notice of modification.
+# It also checks that the patched image holds the notice of modification and
+# the same jar files as the upstream image.
 #
 # Set CONTAINER_ENGINE=podman to run with Podman. Needs python3 on the host.
 set -euo pipefail
@@ -118,6 +119,13 @@ for file in NOTICE.md LICENSE; do
     fail "the image does not hold /airbyte/nodiskuse/${file}"
 done
 echo "the image holds the notice of modification and the license"
+
+jars() {
+  "${ENGINE}" run --rm --entrypoint ls "$1" /airbyte/lib
+}
+[ "$(jars "${PATCHED}")" = "$(jars "${UPSTREAM}")" ] ||
+  fail "the image does not hold the same jar files as ${UPSTREAM}"
+echo "the image holds the same $(jars "${PATCHED}" | wc -l | tr -d ' ') jar files as ${UPSTREAM}"
 
 "${ENGINE}" network create "${ID}" >/dev/null
 "${ENGINE}" run -d --name "${ID}" --network "${ID}" --network-alias mongo \

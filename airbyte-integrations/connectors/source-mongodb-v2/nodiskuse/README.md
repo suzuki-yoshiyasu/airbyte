@@ -55,18 +55,20 @@ The branch starts at upstream commit `d0910bdedf9c`, the commit that upstream bu
 
 ## How the image is built
 
-The [workflow](../../../../.github/workflows/source-mongodb-v2-nodiskuse.yml) uses upstream's own build steps.
+The [workflow](../../../../.github/workflows/source-mongodb-v2-nodiskuse.yml) builds the connector with upstream's Gradle build.
 
 1. `./gradlew :airbyte-integrations:connectors:source-mongodb-v2:test` runs the connector's unit tests.
-2. `./gradlew :airbyte-integrations:connectors:source-mongodb-v2:distTar` builds the connector.
-3. [build-image.sh](build-image.sh) builds the image with upstream's `docker-images/Dockerfile.java-connector` and the base image that `metadata.yaml` names.
+2. `./gradlew :airbyte-integrations:connectors:source-mongodb-v2:installDist` builds the connector into a directory under `build/install`.
+3. [build-image.sh](build-image.sh) copies that directory onto the base image that `metadata.yaml` names. It uses the [Dockerfile](Dockerfile) of this directory.
 
-Gradle copies `src/dist/nodiskuse/` into the image as `/airbyte/nodiskuse/`. That directory holds the notice of modification and the license.
+Upstream's `docker-images/Dockerfile.java-connector` is not used. With this base image it fails, because the base image runs as a user that cannot remove the tar that the Dockerfile copies in.
+
+Gradle copies `src/dist/nodiskuse/` into the application, so the image holds it as `/airbyte/nodiskuse/`. That directory holds the notice of modification and the license.
 
 ## Test
 
 ```sh
-./gradlew :airbyte-integrations:connectors:source-mongodb-v2:distTar
+./gradlew :airbyte-integrations:connectors:source-mongodb-v2:installDist
 airbyte-integrations/connectors/source-mongodb-v2/nodiskuse/build-image.sh --load --tag nodiskuse:test
 airbyte-integrations/connectors/source-mongodb-v2/nodiskuse/wire-test.sh nodiskuse:test
 ```
@@ -82,6 +84,7 @@ PASS
 ```
 
 The upstream run shows that the test can see the option. The patched runs show that the option is gone and that every document is still read.
+The test also checks that the image holds the same jar files as the upstream image.
 
 ## Publish
 
