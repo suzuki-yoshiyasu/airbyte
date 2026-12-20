@@ -206,10 +206,12 @@ class MongoDbSourceMetadataQuerier(
     }
 
     /**
-     * Top-level field names and BSON types in a random sample of `discover_sample_size` documents
-     * (a single document's `_id` when [idOnly], as the legacy connector sampled for schemaless):
+     * Top-level field names and BSON types in a random sample of `discover_sample_size` documents.
+     * Schemaless ([idOnly]) only needs the type of one document's `_id`, so it takes the first
+     * document with `$limit`: Amazon DocumentDB fails `$sample: {size: 1}` at random with error
+     * 17287, and discovery then omits the collection.
      * ```
-     * [ {$sample: {size: N}}, ({$project: {_id: 1}},)
+     * [ {$sample: {size: N}} or {$limit: 1}, ({$project: {_id: 1}},)
      *   {$project: {fields: {$arrayToObject: {$map: {input: {$objectToArray: "$$ROOT"}, as: "each",
      *                                                 in: {k: "$$each.k", v: {$type: "$$each.v"}}}}}}},
      *   {$unwind: "$fields"},
@@ -234,7 +236,8 @@ class MongoDbSourceMetadataQuerier(
             )
         val pipeline: List<Bson> =
             listOfNotNull(
-                Aggregates.sample(if (idOnly) 1 else configuration.discoverSampleSize),
+                if (idOnly) Aggregates.limit(1)
+                else Aggregates.sample(configuration.discoverSampleSize),
                 if (idOnly) Aggregates.project(Projections.include(ID_FIELD)) else null,
                 Aggregates.project(
                     Document("fields", Document("\$arrayToObject", typeOfEachField)),
