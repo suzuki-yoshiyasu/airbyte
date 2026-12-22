@@ -205,16 +205,20 @@ class MongoDbCdcPartitionReader(
      * write committed before the call on every shard. A fresh cursor's post-batch token would not
      * do here: through `mongos` it is the minimum over the shards, and an idle shard's position
      * only moves with its periodic no-op, so the drain would stop short of recent writes. (The
-     * snapshot cursor is a different matter: it comes from the checkpointed token.)
+     * snapshot cursor is a different matter: it comes from the checkpointed token.) Amazon
+     * DocumentDB gossips no cluster time; it has one writer, whose `operationTime` serves.
      */
-    private fun clusterTimeNow(): BsonTimestamp =
-        sharedState.client
-            .getDatabase("admin")
-            .runCommand(BsonDocument("hello", org.bson.BsonInt32(1)), BsonDocument::class.java)
-            .getDocument("\$clusterTime")
-            .getTimestamp("clusterTime")
-            .value
-            .let { BsonTimestamp(it) }
+    private fun clusterTimeNow(): BsonTimestamp {
+        val reply: BsonDocument =
+            sharedState.client
+                .getDatabase("admin")
+                .runCommand(BsonDocument("hello", org.bson.BsonInt32(1)), BsonDocument::class.java)
+        val time: BsonTimestamp =
+            if (reply.containsKey("\$clusterTime"))
+                reply.getDocument("\$clusterTime").getTimestamp("clusterTime")
+            else reply.getTimestamp("operationTime")
+        return BsonTimestamp(time.value)
+    }
 
     /**
      * The stream's current position: the post-batch resume token of one poll on a fresh cursor

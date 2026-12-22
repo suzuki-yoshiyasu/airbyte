@@ -20,6 +20,16 @@ class MongoDbResumeTokensTest {
         )
     }
 
+    /** The example token of the Amazon DocumentDB developer guide. */
+    @Test
+    fun testDocumentDbTokenDecodesToItsTimestamp() {
+        val token = BsonDocument("_data", BsonString("015daf9c5b00000001010000000100009025"))
+        Assertions.assertEquals(
+            BsonTimestamp(0x5DAF9C5B, 1),
+            MongoDbResumeTokens.timestamp(token),
+        )
+    }
+
     @Test
     fun testBinaryDataDecodesToItsTimestamp() {
         val bytes =

@@ -1,7 +1,9 @@
 /* Copyright (c) 2026 Airbyte, Inc., all rights reserved. */
 package io.airbyte.integrations.source.mongodb.read.record
 
+import com.mongodb.MongoCommandException
 import com.mongodb.client.MongoClient
+import com.mongodb.client.model.changestream.FullDocumentBeforeChange
 import io.airbyte.cdk.StreamIdentifier
 import io.airbyte.cdk.command.GlobalInputState
 import io.airbyte.cdk.command.InputState
@@ -65,12 +67,20 @@ class MongoDbSharedState(
 
     /**
      * Whether the server accepts `fullDocumentBeforeChange` (MongoDB 6.0+): a change stream opened
-     * with it on an older server fails with an unrecognized-field error.
+     * with it on an older server fails with an unrecognized-field error. Amazon DocumentDB rejects
+     * it at every version, 8.0 included, so the version does not tell; the server is asked instead.
      */
     val supportsPreImages: Boolean by lazy {
-        val buildInfo: Document = client.getDatabase("admin").runCommand(Document("buildInfo", 1))
-        val major: Int = (buildInfo["versionArray"] as? List<*>)?.firstOrNull() as? Int ?: 0
-        major >= 6
+        val probe =
+            configuration.databases.singleOrNull()?.let { client.getDatabase(it).watch() }
+                ?: client.watch()
+        try {
+            probe.fullDocumentBeforeChange(FullDocumentBeforeChange.WHEN_AVAILABLE).cursor().close()
+            true
+        } catch (e: MongoCommandException) {
+            if (e.errorCode !in UNKNOWN_FIELD_ERROR_CODES) throw e
+            false
+        }
     }
 
     private val diagnosed: MutableSet<Any> = ConcurrentHashMap.newKeySet()
@@ -137,5 +147,7 @@ class MongoDbSharedState(
 
     private companion object {
         const val OPLOG_DIAGNOSTIC = "oplog"
+        /** FailedToParse, Amazon DocumentDB's "not supported", unknown BSON field. */
+        val UNKNOWN_FIELD_ERROR_CODES: Set<Int> = setOf(9, 303, 40415)
     }
 }

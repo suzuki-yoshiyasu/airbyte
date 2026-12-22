@@ -10,11 +10,13 @@ import org.bson.BsonValue
  * Reads the oplog time out of a change-stream resume token. `_data` is the server's KeyString
  * encoding of the token, whose first field is the cluster time: one type byte (`0x82`, timestamp)
  * followed by big-endian seconds and increment. Same decoding as Debezium's
- * `ResumeTokens.getTimestamp`.
+ * `ResumeTokens.getTimestamp`. Amazon DocumentDB lays the time out the same way behind a type byte
+ * of `0x01`.
  */
 object MongoDbResumeTokens {
     private const val DATA = "_data"
     private const val KEYSTRING_TIMESTAMP: Byte = 0x82.toByte()
+    private const val DOCUMENTDB_TIMESTAMP: Byte = 0x01
 
     fun timestamp(token: BsonDocument): BsonTimestamp {
         val data: BsonValue =
@@ -25,8 +27,10 @@ object MongoDbResumeTokens {
                 data.isBinary -> data.asBinary().data
                 else -> throw IllegalArgumentException("unexpected $DATA type ${data.bsonType}")
             }
-        require(bytes.size >= 9 && bytes[0] == KEYSTRING_TIMESTAMP) {
-            "resume token does not start with a KeyString timestamp: $token"
+        require(
+            bytes.size >= 9 && (bytes[0] == KEYSTRING_TIMESTAMP || bytes[0] == DOCUMENTDB_TIMESTAMP),
+        ) {
+            "resume token does not start with a timestamp: $token"
         }
         val buffer: ByteBuffer = ByteBuffer.wrap(bytes, 1, 8)
         return BsonTimestamp(buffer.int, buffer.int)
