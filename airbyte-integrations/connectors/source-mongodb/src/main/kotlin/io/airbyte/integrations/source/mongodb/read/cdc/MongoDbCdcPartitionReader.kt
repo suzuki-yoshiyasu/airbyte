@@ -84,6 +84,10 @@ class MongoDbCdcPartitionReader(
         priorState = MongoDbCdcState.fromOpaqueStateValue(feedBootstrap.currentState)
         val priorToken: BsonDocument? = priorState?.resumeTokenBson()
         sharedState.logOplog(priorToken)
+        MongoDbEnabledChangeStreams.require(
+            sharedState.client,
+            feedBootstrap.feed.streams.map { it.id },
+        )
         try {
             drain(resumeAfter = priorToken)
         } catch (e: Exception) {
